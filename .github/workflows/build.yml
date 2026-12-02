@@ -1,0 +1,46 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-self-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build (csc, no Visual Studio)
+        shell: cmd
+        run: scripts\build.cmd
+
+      - name: Sim self-test (14 checks, offscreen)
+        shell: cmd
+        run: |
+          bin\CyberFish.exe --sim-test .probe\sim\report.txt
+          type .probe\sim\report.txt
+
+      - name: Hit-area self-test (layered windows, offscreen)
+        shell: cmd
+        run: |
+          bin\CyberFish.exe --hit-audit .probe\hit-audit.txt
+          type .probe\hit-audit.txt
+
+      - name: Render self-test (offscreen GDI+)
+        shell: cmd
+        run: bin\CyberFish.exe --render-test .probe\render-sheet.png
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-test
+          path: |
+            .probe/sim/report.txt
+            .probe/hit-audit.txt
+            .probe/render-sheet.png
+            bin/CyberFish.exe
+          if-no-files-found: warn
