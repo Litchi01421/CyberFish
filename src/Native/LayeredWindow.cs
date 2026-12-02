@@ -356,6 +356,18 @@ namespace CyberFish.Native
             return _surface.GetPixel(x, y).A;
         }
 
+        /// <summary>
+        /// 返回某像素的 ARGB（预乘前）。审计用：alpha>0 且 RGB 全为 0 的像素是
+        /// "投喂拦截层"这类纯黑薄涂（真正会挡点击的死区来源）；RGB 有颜色说明是画出来的
+        /// 图形（鱼身/菜单），属于合理命中目标。
+        /// </summary>
+        internal int SurfaceArgbAt(int x, int y)
+        {
+            if (_surface == null) return 0;
+            if (x < 0 || y < 0 || x >= _surfaceW || y >= _surfaceH) return 0;
+            return _surface.GetPixel(x, y).ToArgb();
+        }
+
         protected override void OnPaintBackground(PaintEventArgs e)
         {
         }

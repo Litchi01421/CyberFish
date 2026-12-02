@@ -322,6 +322,10 @@ namespace CyberFish.Core
                         if (alpha <= 0) continue;   // 系统本来就穿透，不算挡点击
                         if (NearFish(app, x, y)) continue;
                         if (app.MenuOpen && app.MenuForTest != null && app.MenuForTest.Bounds.Contains(x, y)) continue;
+                        // 有颜色的像素是画出来的鱼/菜单（含抗锯齿边缘）——属于合理命中目标；
+                        // 真正会形成"看不见却点不动"的只有纯黑薄涂（例如投喂拦截层残留）。
+                        int argb = o.SurfaceArgbAt(x - r.X, y - r.Y);
+                        if ((argb & 0x00FFFFFF) != 0) continue;
                         opaqueBlocked++;
                         if (worst.Length < 120) worst += "(" + x + "," + y + ") ";
                     }
