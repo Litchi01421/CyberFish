@@ -104,7 +104,7 @@ namespace CyberFish.Core
             // 先初始化日志：日志路径是静态的，不依赖已加载的设置；这样设置迁移失败时异常也能落盘。
             Log.Init(Settings.LogPath);
             Settings = Settings.Load();
-            Log.Write("=== CyberFish v1.1.0 启动 ===");
+            Log.Write("=== CyberFish v1.1.1 启动 ===");
             Log.Write("exe=" + Application.ExecutablePath);
 
             AutostartOn = Autostart.IsEnabled();

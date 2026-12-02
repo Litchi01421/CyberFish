@@ -1004,7 +1004,7 @@ namespace CyberFish.UI
             _painter.FillRound(g, new RectangleF(Pad, 24f, 3f, 14f), 1.5f, Theme.Accent);
             _painter.Text(g, "CyberFish", Theme.FontBold(17.5f), Theme.TextHigh, Pad + 13f, 31f,
                 StringAlignment.Near, StringAlignment.Center);
-            _painter.Text(g, "赛博养鱼 · v1.1.0 · 混养 + 多屏 + 鱼只档案", Theme.FontRegular(10.5f), Theme.TextLow,
+            _painter.Text(g, "赛博养鱼 · v1.1.1 · 混养 + 多屏 + 鱼只档案", Theme.FontRegular(10.5f), Theme.TextLow,
                 Pad + 13f, 50f, StringAlignment.Near, StringAlignment.Center);
 
             RectangleF close = CloseRect();
