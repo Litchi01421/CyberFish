@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using CyberFish.Core;
@@ -1384,7 +1384,8 @@ namespace CyberFish.Sim
             return nx * nx + ny * ny <= 1f;
         }
 
-        private Vec2 LocalPoint(Vec2 p)
+        /// <summary>把屏幕坐标点转到鱼的本地坐标（未旋转的鱼身坐标系）。命中测试与审计共用。</summary>
+        internal Vec2 LocalPoint(Vec2 p)
         {
             Vec2 d = p - Pos;
             float c = Mathf.Cos(-Angle);

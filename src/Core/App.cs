@@ -552,8 +552,10 @@ namespace CyberFish.Core
             // 菜单打开期间：只有菜单矩形接鼠标（自绘菜单靠这条命中的活着）。
             // 其它位置维持原逻辑，桌面点击照常穿透，不会挡住用户。
             if (_menuOpen && _menu != null && _menu.Bounds.Contains(x, y)) return true;
-            // 投喂模式不再无条件吞掉整块工作区：只让命中鱼身的点接鼠标，
-            // 空白桌面与其他应用窗口照常穿透（下面的鱼身命中逻辑对 FeedMode 同样生效）。
+            // 投喂模式：整块工作区都接鼠标（叠加层铺了 alpha=1 的点击接收层），
+            // 点鱼身 = 直接喂它，点空白水面 = 在落点撒食。退出方式：Esc / 右键 / 12 秒自动 /
+            // 托盘菜单，另有 120 秒墙钟兜底，不会把桌面一直锁住。
+            if (FeedMode) return true;
             if (_dragged != null)
             {
                 // 拖拽时不要把整块屏幕变成点击接收区：只接鱼身附近，其它地方照常放行。
@@ -771,10 +773,11 @@ namespace CyberFish.Core
 
             if (FeedMode)
             {
-                // 空白处本应穿透，不会收到这条消息；收到就说明点在鱼身上（或菜单矩形）。
+                // 投喂模式整块工作区都被"点击接收层"接住：点鱼 → 直接喂它；点空白 → 落点撒食。
                 Vec2 wp = new Vec2(screen.X, screen.Y);
                 Aquarium.HitTest(wp, _hit);
                 if (_hit.Kind == HitKind.Fish && _hit.Fish != null) FeedFish(_hit.Fish);
+                else DropFood(wp);
                 return;
             }
 

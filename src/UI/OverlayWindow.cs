@@ -47,6 +47,10 @@ namespace CyberFish.UI
         // 做 O(鱼数) 的矩形判定。鼠标正常移动时 WM_SETCURSOR → WM_NCHITTEST 的调用频率
         // 可达数百次/秒，用 Bitmap.GetPixel 逐像素判定会成为消息洪泛下的主要 CPU 热点。
         private readonly List<Rectangle> _painted = new List<Rectangle>(48);
+        // 投喂模式的"点击接收层"：alpha=1 的极淡填充，肉眼看不出，但让整块工作区的像素
+        // 都变成"我们画过的像素"——分层窗口按像素 alpha 参与命中，用户点哪里都能收到点击。
+        // 只在投喂模式期间铺；退出时 SetFeedMode 会 RequestFullRedraw 把整窗清回透明。
+        private readonly SolidBrush _feedCatcher = new SolidBrush(Color.FromArgb(1, 0, 0, 0));
         private readonly List<Rectangle> _decorWorld = new List<Rectangle>(8);
         private DecorWindow _decor;
 
@@ -261,7 +265,14 @@ namespace CyberFish.UI
                     g.TranslateTransform(-Bounds.X, -Bounds.Y);
 
                     // 交互层只画鱼和菜单：它们的像素就是"可点区域"，其余保持全透明交给系统穿透。
-                    // 投喂模式不再铺 alpha=1 拦截层，否则会吞掉整块工作区的点击。
+                    // 投喂模式例外：先铺一层 alpha=1 的"点击接收层"，让整块工作区都能接住点击
+                    // （空桌面点一下就是撒鱼食）；它必须在每次重绘脏区时一起补上，否则鱼游过的
+                    // 脏矩形被 ClearRegion 清成透明后，那几块又会漏点击。退出投喂时整窗重画清掉。
+                    if (vis.FeedMode)
+                    {
+                        g.FillRectangle(_feedCatcher, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height);
+                    }
+
                     aq.DrawFish(g, _painter, cull, vis.GlobalAlpha, vis.Hovered, _app.DraggedFish);
 
                     // 菜单永远最后画：盖住鱼，且只画在菜单所在的这一层。
@@ -459,6 +470,7 @@ namespace CyberFish.UI
                     _decor = null;
                 }
                 if (_painter != null) _painter.Dispose();
+                if (_feedCatcher != null) _feedCatcher.Dispose();
             }
             base.Dispose(disposing);
         }

@@ -154,7 +154,7 @@ namespace CyberFish.Core
                     foundMenuBlank ? ("取样点=" + menuBlank) : "菜单区全被鱼覆盖，跳过");
             }
 
-            // ---- 7. 投喂模式只接鱼身：空白放行，退出后恢复 ----
+            // ---- 7. 投喂模式：整块工作区都能点（点空白=撒食），退出后恢复穿透 ----
             Rectangle work0 = displays.Count > 0 ? displays[0].Work : new Rectangle(0, 0, 1280, 800);
             List<Point> blanks = new List<Point>();
             Random feedRng = new Random(20261202);
@@ -171,27 +171,56 @@ namespace CyberFish.Core
                 if (app.NeedsMouseAt(blanks[i].X, blanks[i].Y)) beforeBlocked++;
             }
             app.SetFeedModeForTest(true);
+            app.RenderFrameForTest();   // 投喂拦截层要重绘后像素才存在
             int duringBlocked = 0;
             for (int i = 0; i < blanks.Count; i++)
             {
                 if (app.NeedsMouseAt(blanks[i].X, blanks[i].Y)) duringBlocked++;
             }
-            bool overFishDuringFeed = false;
-            if (target != null && target.Pos.X > work0.Left && target.Pos.X < work0.Right
-                && target.Pos.Y > work0.Top && target.Pos.Y < work0.Bottom)
+            // 拦截层是否真的画到了空白处（像素 alpha > 0 才会接住点击）
+            int paintedBlanks = 0;
+            int probeBlanks = Math.Min(20, blanks.Count);
+            for (int i = 0; i < probeBlanks; i++)
             {
-                overFishDuringFeed = app.NeedsMouseAt((int)target.Pos.X, (int)target.Pos.Y);
+                OverlayWindow host = null;
+                for (int j = 0; j < ows.Count; j++)
+                {
+                    if (ows[j] != null && ows[j].Bounds.Contains(blanks[i])) { host = ows[j]; break; }
+                }
+                if (host == null) continue;
+                if (host.SurfaceAlphaAt(blanks[i].X - host.Bounds.X, blanks[i].Y - host.Bounds.Y) > 0) paintedBlanks++;
             }
+            // 行为断言：投喂模式下点空白水面必须真的撒出一颗鱼食
+            app.ClearFoodForTest();
+            int foodBefore = app.Aquarium.Food.Count;
+            Point feedClick = blanks.Count > 0 ? blanks[0] : new Point(work0.Left + work0.Width / 2, work0.Top + work0.Height / 2);
+            app.OnMouseUp(feedClick);
+            int foodAfter = app.Aquarium.Food.Count;
+            bool blankClickFeeds = foodAfter > foodBefore;
             app.SetFeedModeForTest(false);
+            app.RenderFrameForTest();   // 退出后整窗重画，拦截层像素应被清掉
             int afterBlocked = 0;
             for (int i = 0; i < blanks.Count; i++)
             {
                 if (app.NeedsMouseAt(blanks[i].X, blanks[i].Y)) afterBlocked++;
             }
-            Check("7. 投喂模式空白放行、鱼身仍接鼠标", beforeBlocked == 0 && duringBlocked == 0
-                && overFishDuringFeed && afterBlocked == 0,
+            int paintedAfterExit = 0;
+            for (int i = 0; i < probeBlanks; i++)
+            {
+                OverlayWindow host = null;
+                for (int j = 0; j < ows.Count; j++)
+                {
+                    if (ows[j] != null && ows[j].Bounds.Contains(blanks[i])) { host = ows[j]; break; }
+                }
+                if (host == null) continue;
+                if (host.SurfaceAlphaAt(blanks[i].X - host.Bounds.X, blanks[i].Y - host.Bounds.Y) > 0) paintedAfterExit++;
+            }
+            Check("7. 投喂模式整块工作区可点（点空白撒食）、退出后恢复穿透",
+                beforeBlocked == 0 && duringBlocked == blanks.Count && paintedBlanks == probeBlanks
+                && blankClickFeeds && afterBlocked == 0 && paintedAfterExit == 0,
                 "空白采样=" + blanks.Count + " 前挡=" + beforeBlocked + " 中挡=" + duringBlocked
-                + " 鱼身=" + overFishDuringFeed + " 后挡=" + afterBlocked);
+                + " 拦截层像素=" + paintedBlanks + "/" + probeBlanks + " 点空白撒食=" + blankClickFeeds
+                + " 后挡=" + afterBlocked + " 退出后像素=" + paintedAfterExit);
 
             // ---- 8. 拖拽状态不整屏遮挡 ----
             if (target != null)
@@ -271,8 +300,10 @@ namespace CyberFish.Core
             Check("12. 任务栏条带没有窗口覆盖（不挡点击）",
                 !barCovered, "存在条带=" + barExists + "，桥接=" + bridged + "，被窗口覆盖=" + barCovered);
 
-            // ---- 13. 真实 WM_NCHITTEST 采样：系统实际拿到的结果里，空白处必须 HTTRANSPARENT ----
-            int hitClient = 0, emptyClient = 0;
+            // ---- 13. 真实 WM_NCHITTEST 采样：只有"真的画了不透明像素"的地方才允许接鼠标 ----
+            // 分层窗口的穿透由像素 alpha 决定：alpha==0 的像素系统直接跳过，即使这里回答
+            // HTCLIENT 也不会形成死区。真正要保证的是"画了东西但不是鱼/菜单"的地方为 0。
+            int hitClient = 0, opaqueBlocked = 0;
             string worst = "";
             for (int i = 0; i < ows.Count; i++)
             {
@@ -287,15 +318,17 @@ namespace CyberFish.Core
                         int code = Win32.SendMessage(o.Handle, Win32.WM_NCHITTEST, IntPtr.Zero, lp).ToInt32();
                         if (code != Win32.HTCLIENT) continue;
                         hitClient++;
+                        int alpha = o.SurfaceAlphaAt(x - r.X, y - r.Y);
+                        if (alpha <= 0) continue;   // 系统本来就穿透，不算挡点击
                         if (NearFish(app, x, y)) continue;
                         if (app.MenuOpen && app.MenuForTest != null && app.MenuForTest.Bounds.Contains(x, y)) continue;
-                        emptyClient++;
+                        opaqueBlocked++;
                         if (worst.Length < 120) worst += "(" + x + "," + y + ") ";
                     }
                 }
             }
-            Check("13. 系统级 WM_NCHITTEST：空白处不接鼠标", emptyClient == 0,
-                "HTCLIENT 共 " + hitClient + " 个采样点，其中空白处 " + emptyClient + " 个 " + worst);
+            Check("13. 系统级 WM_NCHITTEST：不透明像素里没有非鱼/非菜单的死区", opaqueBlocked == 0,
+                "HTCLIENT 共 " + hitClient + " 个采样点，其中不透明死区 " + opaqueBlocked + " 个 " + worst);
 
             // ---- 14. 空闲时不能有窗口占着鼠标捕获（否则整块屏幕都点不动） ----
             IntPtr capture = Win32.GetCapture();
@@ -457,6 +490,14 @@ namespace CyberFish.Core
                 float limit = f.Spec.ScaledLength(f.Depth) * 0.66f + 28f;
                 float dot = (p - f.Pos).LengthSq;
                 if (dot <= limit * limit) return true;
+                // 鱼鳍/尾巴会画出命中圈之外：只要像素落在绘制包围盒里也算"鱼身附近"，
+                // 否则审计会把鱼自己的可见像素误报成"不透明死区"。
+                RectangleF b = f.BoundsF();
+                b.Inflate(2f, 2f);
+                if (b.Contains(p.X, p.Y)) return true;
+                Vec2 lp = f.LocalPoint(p);
+                float L = f.Spec.ScaledLength(f.Depth);
+                if (Math.Abs(lp.X) <= L * 0.62f && Math.Abs(lp.Y) <= L * 0.42f) return true;
             }
             return false;
         }
